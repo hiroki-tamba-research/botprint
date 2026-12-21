@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Botprint demo checkout</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 760px; padding: 0 1rem; line-height: 1.5; }
+  h1 { font-size: 1.6rem; }
+  .card { border: 1px solid #8884; border-radius: 12px; padding: 1rem 1.2rem; margin: 1rem 0; }
+  label { display: block; margin: 0.6rem 0 0.2rem; font-weight: 600; }
+  input[type="text"], input[type="email"] { width: 100%; padding: 0.5rem; border-radius: 8px; border: 1px solid #8888; box-sizing: border-box; }
+  button { margin-top: 1rem; padding: 0.6rem 1.2rem; border-radius: 8px; border: 0; background: #2563eb; color: #fff; font-weight: 700; cursor: pointer; }
+  button:disabled { background: #888; cursor: not-allowed; }
+  pre { background: #111; color: #e6e6e6; padding: 1rem; border-radius: 12px; overflow-x: auto; font-size: 0.85rem; }
+  .verdict { font-size: 1.2rem; font-weight: 800; }
+  .good { color: #16a34a; } .suspicious { color: #d97706; } .bad { color: #dc2626; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+  td, th { border-bottom: 1px solid #8883; padding: 0.35rem 0.5rem; text-align: left; }
+  .muted { opacity: 0.75; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<h1>Botprint demo checkout</h1>
+<p>A mock checkout protected by Botprint. No CAPTCHA: the page asks for a
+verdict when you press Pay, and blocks the order only when the evidence
+says "bad".</p>
+
+<div class="card">
+  <h2>Order</h2>
+  <p>1 × Wireless headphones — <strong>$89.00</strong></p>
+  <form id="checkout">
+    <label for="name">Name</label>
+    <input id="name" type="text" autocomplete="name" value="Ada Lovelace">
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="email" value="ada@example.com">
+    <label for="card">Card (test only)</label>
+    <input id="card" type="text" inputmode="numeric" value="4242 4242 4242 4242">
+    <label style="font-weight:400; margin-top:1rem;">
+      <input id="simulate-bot" type="checkbox">
+      Simulate bot (sends doctored signals: webdriver on, headless UA,
+      software renderer) so you can watch a block happen
+    </label>
+    <button id="pay" type="submit">Pay $89.00</button>
+  </form>
+  <p id="order-status" class="muted">No order placed yet.</p>
+</div>
+
+<div class="card">
+  <h2>Live verdict</h2>
+  <p class="verdict" id="verdict-line">Not checked yet</p>
+  <p id="verdict-meta" class="muted">Press Pay, or run a check now:</p>
+  <button id="check-now" type="button">Run Botprint check</button>
+  <table id="reasons" hidden>
+    <thead><tr><th>Rule</th><th>Weight</th><th>Detail</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>The whole integration</h2>
+  <p>This page protects its checkout with the snippet below. Ten lines,
+  no CAPTCHA, no friction for real customers:</p>
+<pre>&lt;script src="/botprint.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+  const bpPromise = Botprint.load({ endpoint: "/v1/check" });
+  document.querySelector("#checkout").addEventListener("submit", async (e) =&gt; {
+    e.preventDefault();
+    const verdict = await (await bpPromise).check();
+    if (verdict.bot === "bad") return blockOrder(verdict);
+    placeOrder(verdict);
+  });
+&lt;/script&gt;</pre>
+</div>
+
+<script src="/botprint.js"></script>
+<script>
+  const bpPromise = Botprint.load({ endpoint: "/v1/check" });
+
+  function doctoredBotSignals() {
+    // What a lazy headless bot looks like: webdriver flag on, headless UA,
+    // software GL, no languages, no plugins, automation artifact present.
+    return {
+      webdriver: true,
+      userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/120.0.0.0 Safari/537.36",
+      platform: "Win32",
+      languages: [],
+      webgl: { vendor: "Google Inc. (Google)", renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)", hash: "swiftshader" },
+      plugins: { count: 0, mimeTypes: 0, names: [] },
+      artifacts: ["cdc"],
+      chromeObject: false,
+      fonts: [],
+      interaction: { firstInteractionMs: null, mouseMoves: 0, moveSpread: 0, keyPresses: 0, touches: 0, observedMs: 5000 }
+    };
+  }
+
+  function renderVerdict(verdict) {
+    const line = document.querySelector("#verdict-line");
+    line.textContent = "bot: " + verdict.bot + "  ·  score " + verdict.botScore + "/100";
+    line.className = "verdict " + verdict.bot;
+    document.querySelector("#verdict-meta").textContent =
+      "confidence " + verdict.confidence + " · visitorId " + (verdict.visitorId || "n/a");
+    const table = document.querySelector("#reasons");
+    const tbody = table.querySelector("tbody");
+    tbody.innerHTML = "";
+    (verdict.reasons || []).forEach(function (r) {
+      const tr = document.createElement("tr");
+      [r.rule, "+" + r.weight, r.detail].forEach(function (cell) {
+        const td = document.createElement("td");
+        td.textContent = cell;
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.hidden = !(verdict.reasons && verdict.reasons.length);
+  }
+
+  async function runCheck() {
+    const simulate = document.querySelector("#simulate-bot").checked;
+    const verdict = await (await bpPromise).check(simulate ? doctoredBotSignals() : undefined);
+    renderVerdict(verdict);
+    return verdict;
+  }
+
+  document.querySelector("#check-now").addEventListener("click", runCheck);
+
+  document.querySelector("#checkout").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const verdict = await runCheck();
+    const status = document.querySelector("#order-status");
+    if (verdict.bot === "bad") {
+      status.textContent = "Bot detected. Transaction blocked. (score " + verdict.botScore + ")";
+    } else if (verdict.bot === "suspicious") {
+      status.textContent = "Order held for review (suspicious, score " + verdict.botScore + "). In production: step up to extra verification.";
+    } else {
+      status.textContent = "Order placed. Thank you! (score " + verdict.botScore + ")";
+    }
+  });
+</script>
+</body>
+</html>

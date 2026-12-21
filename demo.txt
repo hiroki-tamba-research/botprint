@@ -1,0 +1,80 @@
+$ npm test
+tests 46, pass 46, fail 0
+
+$ curl -s http://localhost:3210/ | head -c 60
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8
+
+$ curl -s -X POST http://localhost:3210/v1/check -H "Content-Type: application/json" -H "User-Agent: <clean Chrome UA>" -H "Accept-Language: en-US" -d @clean.json
+{
+    "botScore": 0,
+    "bot": "good",
+    "confidence": 1,
+    "visitorId": "a1714f9ef5f51fe1649f04cbdcd04078",
+    "reasons": []
+}
+
+$ curl -s -X POST http://localhost:3210/v1/check -H "Content-Type: application/json" -H "User-Agent: <HeadlessChrome UA>" -d @bot.json
+{
+    "botScore": 100,
+    "bot": "bad",
+    "confidence": 0.92,
+    "visitorId": "c7bf1440206c38206ec3afb00ee86670",
+    "reasons": [
+        {
+            "rule": "webdriver",
+            "weight": 45,
+            "detail": "navigator.webdriver is true"
+        },
+        {
+            "rule": "automation_artifacts",
+            "weight": 40,
+            "detail": "Automation artifacts present: cdc"
+        },
+        {
+            "rule": "headless_user_agent",
+            "weight": 35,
+            "detail": "User agent contains automation token: headlesschrome"
+        },
+        {
+            "rule": "software_renderer",
+            "weight": 30,
+            "detail": "WebGL renderer is software: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device), SwiftShader driver)"
+        },
+        {
+            "rule": "ua_platform_mismatch",
+            "weight": 25,
+            "detail": "UA claims linux but platform reports windows"
+        },
+        {
+            "rule": "languages_missing",
+            "weight": 15,
+            "detail": "navigator.languages is empty"
+        },
+        {
+            "rule": "plugins_missing_desktop",
+            "weight": 15,
+            "detail": "Desktop UA with zero plugins"
+        },
+        {
+            "rule": "chrome_object_missing",
+            "weight": 15,
+            "detail": "Chrome UA without window.chrome"
+        },
+        {
+            "rule": "fonts_sparse",
+            "weight": 10,
+            "detail": "Only 0 probe fonts detected"
+        },
+        {
+            "rule": "no_interaction",
+            "weight": 8,
+            "detail": "No interaction observed in 5000ms window"
+        }
+    ]
+}
+
+$ curl -s -X POST http://localhost:3210/v1/check -d "{not json"
+{"error":"invalid_json"}
